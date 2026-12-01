@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Voice ops</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#070b16;--ink:#e9eefb;--mut:#8b97b8;--line:#1e2a4a;--card:#0e1629;--ok:#36c38c;--bad:#ff6b6b;--warn:#f5b942;--acc:#6aa6ff;--vio:#b68cff}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1500px;margin:0 auto;padding:18px 22px}
+h1{font-size:22px;margin:0 0 4px}h1 span{color:var(--mut);font-weight:400}.sub{color:var(--mut);margin-bottom:12px}
+svg{width:100%;height:auto;display:block}
+.lbl{font:600 15px ui-sans-serif,system-ui,sans-serif;fill:var(--ink)}.sm{font:12.5px ui-sans-serif,system-ui,sans-serif;fill:var(--mut)}.mono{font:12.5px ui-monospace,Consolas,monospace;fill:#c9d6ff}
+.box{fill:var(--card);stroke:var(--line);stroke-width:1.5}.lane{fill:none;stroke:var(--line);stroke-dasharray:4 6}
+.st{fill:#0b1a30;stroke:#2a4a80;stroke-width:1.5}.st.on{stroke:var(--acc);filter:drop-shadow(0 0 8px rgba(106,166,255,.55))}
+.st.bad{stroke:var(--bad);filter:drop-shadow(0 0 10px rgba(255,107,107,.6))}.st.warn{stroke:var(--warn);filter:drop-shadow(0 0 10px rgba(245,185,66,.6))}.st.ok{stroke:var(--ok);filter:drop-shadow(0 0 10px rgba(54,195,140,.6))}.st.vio{stroke:var(--vio);filter:drop-shadow(0 0 10px rgba(182,140,255,.6))}
+.pkt{filter:drop-shadow(0 0 6px currentColor)}
+.wave rect{fill:var(--acc);opacity:.85}
+#log{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font:13px ui-monospace,Consolas,monospace;color:#c9d6ff;min-height:92px;white-space:pre-wrap}
+#log .ok{color:var(--ok)}#log .warn{color:var(--warn)}#log .bad{color:var(--bad)}#log .mut{color:var(--mut)}#log .vio{color:var(--vio)}#log .acc{color:var(--acc)}
+.wm{position:fixed;right:14px;bottom:10px;color:#2d3a5c;font-size:12px}
+</style></head>
+<body><div class="wrap">
+<h1>Voice ops <span>· talk to the platform: speech in, speech out, and every action taken as the person speaking</span></h1>
+<div class="sub">Push to talk in the browser → PCM over a WebSocket → Speech-to-Text v2 streaming → an agent with the speaker's own Keycloak token (LLM door + MCP gateway, approval gate) → Text-to-Speech streaming back · per-turn latency waterfall · SLO on time to first audio · synthetic caller</div>
+
+<svg viewBox="0 0 1500 640" xmlns="http://www.w3.org/2000/svg" aria-label="architecture">
+  <rect x="20" y="40" width="300" height="440" class="lane" rx="14"/><text x="34" y="30" class="sm">THE PERSON · browser</text>
+  <rect x="350" y="40" width="420" height="440" class="lane" rx="14"/><text x="364" y="30" class="sm">VOICE SERVICE · voice.jainosoft.com · namespace voice</text>
+  <rect x="800" y="40" width="680" height="440" class="lane" rx="14"/><text x="814" y="30" class="sm">GOOGLE CLOUD + THE PLATFORM (projects 1 and 2)</text>
+
+  <g id="ptt"><rect x="40" y="62" width="260" height="118" rx="12" class="st"/><text x="56" y="86" class="lbl">push to talk</text>
+    <text x="56" y="106" class="sm">mic → AudioWorklet → 16 kHz PCM16</text><text x="56" y="124" class="sm">100 ms frames over the WebSocket</text>
+    <g class="wave" transform="translate(56,138)"><rect x="0" y="10" width="5" height="12"/><rect x="9" y="4" width="5" height="24"/><rect x="18" y="0" width="5" height="32"/><rect x="27" y="7" width="5" height="18"/><rect x="36" y="2" width="5" height="28"/><rect x="45" y="9" width="5" height="14"/><rect x="54" y="5" width="5" height="22"/></g>
+    <text x="130" y="160" class="mono">space bar works too</text></g>
+  <g id="spk"><rect x="40" y="194" width="260" height="96" rx="12" class="st"/><text x="56" y="218" class="lbl">speaker</text>
+    <text x="56" y="238" class="sm">24 kHz PCM, scheduled gaplessly</text><text x="56" y="256" class="sm">talk while it speaks = barge-in:</text><text x="56" y="274" class="mono">queued audio dropped</text></g>
+  <g id="ui"><rect x="40" y="304" width="260" height="160" rx="12" class="st"/><text x="56" y="328" class="lbl">React client</text>
+    <text x="56" y="348" class="sm">live transcript while speaking</text><text x="56" y="366" class="sm">tool chips · answer · replay</text>
+    <text x="56" y="384" class="sm">latency waterfall per turn</text><text x="56" y="402" class="sm">SLO card: p50 / p95 / budget</text>
+    <text x="56" y="430" class="mono">alice (mcp-admin)</text><text x="56" y="448" class="mono">bob (mcp-user)</text></g>
+
+  <rect x="370" y="60" width="380" height="404" rx="14" class="box" style="stroke:#2b4f86"/>
+  <text x="386" y="86" class="lbl" style="fill:#9cc2ff">one turn · FastAPI + WebSocket</text>
+  <g id="v1"><rect x="386" y="100" width="170" height="54" rx="10" class="st"/><text x="398" y="122" class="lbl">1 · listen</text><text x="398" y="140" class="sm">interim text streamed</text></g>
+  <g id="v2"><rect x="566" y="100" width="170" height="54" rx="10" class="st"/><text x="578" y="122" class="lbl">2 · final</text><text x="578" y="140" class="sm">~0.2 s after release</text></g>
+  <g id="v3"><rect x="566" y="166" width="170" height="54" rx="10" class="st"/><text x="578" y="188" class="lbl">3 · think + tools</text><text x="578" y="206" class="sm">one tool per step</text></g>
+  <g id="v4"><rect x="386" y="166" width="170" height="54" rx="10" class="st"/><text x="398" y="188" class="lbl">4 · speak</text><text x="398" y="206" class="sm">sentences → TTS stream</text></g>
+  <g id="v5"><rect x="386" y="232" width="350" height="54" rx="10" class="st"/><text x="398" y="254" class="lbl">5 · record the turn</text><text x="398" y="272" class="sm">stage timings · both audio tracks · a log line for Monitoring</text></g>
+  <text x="386" y="314" class="sm">holds the person's token server-side (cookie = session id);</text>
+  <text x="386" y="330" class="sm">no platform role of its own: every model and tool call</text>
+  <text x="386" y="346" class="sm">is made AS the speaker</text>
+  <g id="probe"><rect x="386" y="362" width="350" height="86" rx="10" class="st"/><text x="398" y="384" class="lbl">synthetic caller · CronJob */30</text><text x="398" y="404" class="sm">speaks a recorded question as service-account-voice-probe</text><text x="398" y="422" class="mono">probe.py → same WebSocket (?token=)</text><text x="398" y="438" class="sm">keeps the SLO fed when nobody talks</text></g>
+
+  <g id="stt"><rect x="820" y="62" width="200" height="104" rx="12" class="st"/><text x="836" y="86" class="lbl">Speech-to-Text v2</text><text x="836" y="106" class="sm">streaming · model long</text><text x="836" y="124" class="sm">+ phrase hints (demo apps,</text><text x="836" y="140" class="sm">shop web, rollback …)</text><text x="836" y="158" class="mono">Workload Identity</text></g>
+  <g id="tts"><rect x="1034" y="62" width="200" height="104" rx="12" class="st"/><text x="1050" y="86" class="lbl">Text-to-Speech</text><text x="1050" y="106" class="sm">streaming synthesis</text><text x="1050" y="124" class="sm">Chirp3-HD · PCM 24 kHz</text><text x="1050" y="142" class="sm">sentence by sentence</text><text x="1050" y="158" class="mono">no key, no GSA</text></g>
+  <g id="mon"><rect x="1248" y="62" width="214" height="104" rx="12" class="st"/><text x="1264" y="86" class="lbl">Cloud Monitoring</text><text x="1264" y="106" class="sm">log-based distribution</text><text x="1264" y="124" class="mono">voice/ttfa_ms</text><text x="1264" y="142" class="sm">alert: p95 &gt; 3 s, 15 min</text><text x="1264" y="158" class="sm">(Terraform)</text></g>
+  <g id="door"><rect x="820" y="182" width="310" height="96" rx="12" class="st"/><text x="836" y="206" class="lbl">LLM door · project 2</text><text x="836" y="226" class="sm">flash-lite · reasoning minimal · hedged · guards</text><text x="836" y="244" class="sm">per identity: the speaker's, not the service's</text><text x="836" y="266" class="mono">Bearer &lt;alice's token&gt;</text></g>
+  <g id="mcp"><rect x="1144" y="182" width="318" height="96" rx="12" class="st"/><text x="1160" y="206" class="lbl">MCP gateway · project 1</text><text x="1160" y="226" class="sm">tools/list filtered by the speaker's roles</text><text x="1160" y="244" class="sm">list_pods · events · logs · restart …</text><text x="1160" y="266" class="mono">CEL + audit, as the speaker</text></g>
+  <g id="gate"><rect x="1144" y="292" width="318" height="70" rx="12" class="st"/><text x="1160" y="316" class="lbl">approval gate · project 1</text><text x="1160" y="336" class="sm">restart / rollback: APPROVAL REQUIRED</text><text x="1160" y="352" class="mono">console.jainosoft.com/approvals</text></g>
+  <g id="kc"><rect x="820" y="292" width="310" height="70" rx="12" class="st"/><text x="836" y="316" class="lbl">Keycloak · realm mcp</text><text x="836" y="336" class="sm">client voice (sign-in) · voice-probe (SA)</text><text x="836" y="352" class="mono">aud agentgateway by default</text></g>
+  <rect x="820" y="376" width="642" height="88" rx="12" class="box"/><text x="836" y="400" class="lbl">same words, different person, different answer</text>
+  <text x="836" y="420" class="sm">alice: "restart shop web" → held at the approval gate · bob: no restart tool in his list → "your role doesn't allow it"</text>
+  <text x="836" y="446" class="mono">the voice service cannot do more than the person talking</text>
+
+  <path d="M300 121 C330 121 340 127 386 127" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M386 193 C340 193 330 242 300 242" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M736 127 C780 127 790 114 820 114" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M736 193 C780 193 790 230 820 230" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+
+  <circle id="p" class="pkt" r="7" fill="#6aa6ff" style="color:#6aa6ff" cx="-20" cy="-20"/>
+  <g transform="translate(40,510)">
+    <text x="0" y="0" class="sm">MEASURED (recorded run)</text>
+    <text x="0" y="26" class="lbl" id="m1">·</text><text x="0" y="50" class="lbl" id="m2">·</text><text x="0" y="74" class="lbl" id="m3">·</text><text x="0" y="98" class="lbl" id="m4">·</text><text x="0" y="122" class="lbl" id="m5">·</text>
+  </g>
+</svg>
+<div id="log"></div></div>
+<div class="wm">bhavishyajain545 · gcp-ai-voice-ops</div>
+<script>
+const MEAS = window.MEASURED || ["speech: final transcript ~0.2 s after release (long + phrase hints; chirp_3 took ~1.5 s)","first audio p50 8.4 s → ~2 s: thinking off, preamble, Flash-Lite, hedged tail","barge-in: talking over the answer drops the queued audio and answers the new question","alice (mcp-admin): restart → APPROVAL REQUIRED; bob (mcp-user): no restart tool at all","SLO: 90% of turns hear the first word within 3 s (probe every 30 min, alert on p95)"];
+MEAS.forEach((t,i)=>{const el=document.getElementById('m'+(i+1)); if(el) el.textContent=t;});
+const log=document.getElementById('log'); function say(c,t){const d=document.createElement('div'); d.className=c; d.textContent=t; log.appendChild(d); while(log.children.length>5) log.removeChild(log.firstChild);}
+const IDS=['ptt','spk','ui','v1','v2','v3','v4','v5','probe','stt','tts','mon','door','mcp','gate','kc'];
+function st(k,c){document.querySelector('#'+k+' rect').setAttribute('class','st'+(c?' '+c:''));} function clr(){IDS.forEach(k=>st(k,''));}
+const W={ptt:[170,121],spk:[170,242],ui:[170,384],v1:[471,127],v2:[651,127],v3:[651,193],v4:[471,193],v5:[561,259],probe:[561,405],stt:[920,114],tts:[1134,114],mon:[1355,114],door:[975,230],mcp:[1303,230],gate:[1303,327],kc:[975,327]};
+const p=document.getElementById('p'); const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function move(a,b,ms){return new Promise(res=>{const t0=performance.now(); function f(t){const k=Math.min(1,(t-t0)/ms); const e=k<.5?2*k*k:-1+(4-2*k)*k; p.setAttribute('cx',a[0]+(b[0]-a[0])*e); p.setAttribute('cy',a[1]+(b[1]-a[1])*e); if(k<1) requestAnimationFrame(f); else res();} requestAnimationFrame(f);});}
+function color(c){p.setAttribute('fill',c); p.style.color=c;} function hide(){p.setAttribute('cx',-20); p.setAttribute('cy',-20);}
+async function turn(who, q, allowed){
+ clr(); color('#6aa6ff'); st('ptt','on'); say('acc',`${who.padEnd(6)}  holds the button: "${q}"`); await move(W.ptt,W.v1,600); st('v1','on');
+ for(let i=0;i<2;i++){ await move(W.v1,W.stt,500); st('stt','on'); await move(W.stt,W.v1,500); }
+ say('mut','          interim: "'+q.split(' ').slice(0,4).join(' ')+' …"'); st('ptt',''); await move(W.v1,W.v2,400); st('v2','ok'); say('ok','release   final transcript 0.2 s later');
+ color('#b68cff'); await move(W.v2,W.v3,400); st('v3','vio'); await move(W.v3,W.door,600); st('door','vio'); say('vio',`think     LLM door with ${who}'s token`); await move(W.door,W.v3,500);
+ if(allowed==='read'){ color('#36c38c'); await move(W.v3,W.mcp,700); st('mcp','ok'); say('ok',`tool      ops-k8s_list_pods as ${who} → 3 pods running, 0 restarts`); await move(W.mcp,W.v3,700); }
+ else if(allowed==='gate'){ color('#f5b942'); await move(W.v3,W.mcp,700); st('mcp','warn'); await move(W.mcp,W.gate,400); st('gate','warn'); say('warn','tool      restart_deployment → APPROVAL REQUIRED: request A-…'); await move(W.gate,W.v3,900); }
+ else { color('#ff6b6b'); await move(W.v3,W.mcp,700); st('mcp','bad'); say('bad',`tools     ${who}'s list has no restart tool (CEL) → "your role doesn't allow it"`); await move(W.mcp,W.v3,700); }
+ await move(W.v3,W.door,500); await move(W.door,W.v4,700); color('#6aa6ff'); st('v4','on'); await move(W.v4,W.tts,700); st('tts','on'); await move(W.tts,W.v4,600);
+ await move(W.v4,W.spk,600); st('spk','ok'); say('ok','speak     preamble "Checking the pods." ~2 s after release, then the answer'); await sleep(500);
+ await move(W.spk,W.v5,700); st('v5','on'); await move(W.v5,W.mon,800); st('mon','ok'); say('mut','record    waterfall + audio saved · ttfa_ms → Cloud Monitoring'); await sleep(900); hide();}
+async function loop(){ await turn('alice','how many pods are running in demo apps','read'); await turn('alice','restart shop web','gate'); await turn('bob','restart shop web','deny');
+ clr(); color('#36c38c'); st('probe','on'); say('acc','*/30      synthetic caller speaks a recorded question (voice-probe)'); await move(W.probe,W.v1,700); await move(W.v1,W.stt,500); await move(W.stt,W.v4,700); await move(W.v4,W.v5,400); await move(W.v5,W.mon,800); st('mon','ok'); await sleep(1200); hide(); clr(); }
+(async()=>{await sleep(700); while(true){await loop(); await sleep(1200);}})();
+</script></body></html>

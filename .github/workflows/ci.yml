@@ -1,0 +1,39 @@
+name: ci
+# 1. the UI type-checks and builds
+# 2. offline: text shaping between the model and the voice
+# 3. live: the UI, the API and the WebSocket through the tunnel, all behind Keycloak
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+
+env:
+  DOMAIN: jainosoft.com
+
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: cd web && npm ci --no-audit --no-fund && npx tsc --noEmit && npx vite build
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q httpx pytest websockets
+      - run: python -m pytest -q e2e/test_text.py e2e/test_hedge.py -p no:cacheprovider
+  live:
+    needs: [ui, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q httpx pytest websockets
+      - run: python -m pytest -q e2e/test_live.py -p no:cacheprovider

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Voice ops</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A voice assistant for on-call engineers on GKE Autopilot: streaming Speech-to-Text and Text-to-Speech, an agent that acts with the speaker&#39;s own Keycloak token through the MCP gateway and LLM door, and an SLO on time to first audio.">
+<style>
+:root{--bg:#070b16;--ink:#e9eefb;--mut:#8b97b8;--line:#1e2a4a;--card:#0e1629;--ok:#36c38c;--bad:#ff6b6b;--warn:#f5b942;--acc:#6aa6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 22px 80px}
+h1{font-size:34px;line-height:1.15;margin:0 0 8px}h1 small{display:block;font-size:17px;color:var(--mut);font-weight:400;margin-top:6px}
+h2{font-size:20px;margin:40px 0 12px;color:#fff}p{margin:8px 0}a{color:var(--acc)}
+code{font:14px ui-monospace,Consolas,monospace;background:#0b1326;padding:1px 6px;border-radius:5px;color:#c9d6ff}
+pre{background:#0b1326;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:auto;font:13.5px ui-monospace,Consolas,monospace;color:#c9d6ff}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.pill{border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--mut)}.pill b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card .n{font-size:28px;font-weight:700;color:#fff;letter-spacing:-.5px}.card .l{color:var(--mut);font-size:13px;margin-top:4px}
+iframe{width:100%;aspect-ratio:1500/800;border:1px solid var(--line);border-radius:12px;background:#070b16}
+video,img.shot{width:100%;border-radius:12px;border:1px solid var(--line);background:#000;display:block}
+table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}th{color:var(--mut);font-weight:500;font-size:13px}
+.foot{margin-top:50px;color:var(--mut);font-size:14px;border-top:1px solid var(--line);padding-top:16px}
+@media (max-width:640px){h1{font-size:26px}.wrap{padding:20px 16px 60px}}
+</style></head>
+<body><div class="wrap">
+<h1>Voice ops<small>talk to the platform · speech in, speech out · every action taken as the person speaking · an SLO on time to first audio</small></h1>
+<div class="row"><span class="pill"><b>Speech-to-Text v2</b> streaming</span><span class="pill"><b>Text-to-Speech</b> Chirp3-HD streaming</span><span class="pill"><b>MCP gateway</b> (project 1)</span><span class="pill"><b>LLM door</b> (project 2)</span><span class="pill"><b>Keycloak</b> · the speaker's token</span><span class="pill"><b>WebSocket</b> + AudioWorklet</span><span class="pill"><b>Cloud Monitoring</b> SLO</span><span class="pill"><b>Terraform</b> · Workload Identity</span></div>
+<p>Repo: <a href="https://github.com/bhavishyajain545/gcp-ai-voice-ops">github.com/bhavishyajain545/gcp-ai-voice-ops</a> · rebuild: <a href="https://github.com/bhavishyajain545/gcp-ai-voice-ops/blob/main/REBUILD.md">REBUILD.md</a> · series: <a href="https://bhavishyajain545.github.io/gcp-ai-mcp-gateway/">1 MCP gateway</a> · <a href="https://bhavishyajain545.github.io/gcp-ai-llm-router/">2 LLM router</a> · <a href="https://bhavishyajain545.github.io/gcp-ai-n8n-hub/">3 n8n hub</a> · <a href="https://bhavishyajain545.github.io/gcp-ai-incident-copilot/">4 incident copilot</a> · <a href="https://bhavishyajain545.github.io/gcp-ai-temporal-a2a/">5 Temporal + A2A</a></p>
+
+<h2>Demo (narrated, with both voices)</h2>
+<video controls preload="metadata" poster="poster.webp" src="https://github.com/bhavishyajain545/gcp-ai-voice-ops/raw/main/demo/demo.mp4"></video>
+
+<h2>Measured</h2>
+<div class="grid">
+<div class="card"><div class="n" id="n1">~0.1 s</div><div class="l">final transcript after releasing the button (Speech-to-Text <code>long</code> + phrase hints; chirp_3 took ~1.5 s)</div></div>
+<div class="card"><div class="n" id="n2">8.4 → 2.2 s</div><div class="l">median time to first audio: first deploy → thinking off, cached tool list, spoken preamble; then Flash-Lite and hedged rounds for the tail</div></div>
+<div class="card"><div class="n" id="n3">~0.15 s</div><div class="l">Text-to-Speech first audio from the cluster: the model rounds through the door are the latency budget, not speech</div></div>
+<div class="card"><div class="n">0</div><div class="l">platform roles held by the voice service: alice's restart waits at the approval gate, bob is told his role does not allow it</div></div>
+<div class="card"><div class="n">~25</div><div class="l">voice turns an hour fit one person's door budget (50k tokens, ~1.9k a turn): a capacity number the platform's budget sets</div></div>
+</div>
+
+<h2>How it works</h2>
+<iframe src="architecture.html" title="architecture" loading="lazy"></iframe>
+
+<h2>One turn, step by step</h2>
+<table>
+<tr><th>stage</th><th>what happens</th><th>typical</th></tr>
+<tr><td>listen</td><td>push-to-talk: an AudioWorklet downsamples the mic to 16 kHz PCM16, 100 ms frames over the WebSocket; interim transcripts stream back while the person speaks</td><td>live</td></tr>
+<tr><td>final</td><td>release ends the utterance; Speech-to-Text v2 (<code>long</code>, inline phrase set: "demo apps", "shop web", "rollback" …) returns the final text</td><td>70–250 ms</td></tr>
+<tr><td>think</td><td>LLM door with the speaker's token, <code>gemini-3.5-flash-lite</code>, <code>reasoning_effort: minimal</code>, the speaker's tools (filtered by the gateway); hedged after 2.6 s</td><td>1.4–2.5 s</td></tr>
+<tr><td>preamble</td><td>the moment a tool is chosen, a fixed phrase for it ("Checking the pods.") goes to Text-to-Speech, so the person hears something while the tool and the second round run</td><td>first audio ~1.7–2.8 s</td></tr>
+<tr><td>tool</td><td>MCP gateway as the speaker: CEL, audit, approval gate for restart / rollback</td><td>0.1–0.6 s</td></tr>
+<tr><td>answer</td><td>second round writes one to three spoken sentences; streamed to TTS sentence by sentence; 24 kHz PCM played gaplessly</td><td>answer ~4.2–5 s</td></tr>
+<tr><td>record</td><td>stage timings, both audio tracks (replay), one JSON log line → log-based distribution <code>voice/ttfa_ms</code> → p95 alert</td><td></td></tr>
+</table>
+
+<h2>Lessons</h2>
+<table>
+<tr><th>symptom</th><th>cause</th><th>fix</th></tr>
+<tr><td>first audio 8–22 s</td><td>Gemini 3.5 Flash thinks by default (~400 tokens a round), two rounds a turn, four guard webhooks a call</td><td><code>reasoning_effort: minimal</code> (the only control agentgateway passed through), Flash-Lite, a spoken preamble</td></tr>
+<tr><td>one turn at 11.8 s among 2 s neighbours</td><td>a single slow model call (the tail)</td><td>hedged requests after 2.6 s; first answer wins</td></tr>
+<tr><td>"a demo app" instead of "demo apps"</td><td>fast models without context</td><td>inline phrase hints, boost 15 (chirp_3 was right but 1.5 s slower)</td></tr>
+<tr><td>bob's restart got "I am checking the deployments…"</td><td>the model did not know which tools it had</td><td>the prompt names the speaker's tools and says to refuse unavailable actions at once</td></tr>
+<tr><td>a run of 429s</td><td>the door's per-identity token budget (benchmarks used the probe's)</td><td>~1.9k tokens a turn → ~25 turns an hour; spoken apology; counted as SLO misses</td></tr>
+</table>
+
+<div class="foot">Built on GKE Autopilot in project bj-ai-platform · <a href="https://github.com/bhavishyajain545/gcp-ai-voice-ops">source</a></div>
+</div></body></html>

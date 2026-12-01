@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-side: var(--side);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-mut: var(--mut);
+  --color-soft: var(--soft);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-acc: var(--acc);
+  --color-vio: var(--vio);
+  --color-user: var(--user);
+  --color-ink: var(--ink);
+  --color-codefg: var(--codefg);
+  --color-pre: var(--pre);
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, Consolas, "SF Mono", monospace;
+}
+
+:root {
+  --bg: #f4f6fb; --side: #ffffff; --card: #ffffff; --line: #dde3f0; --fg: #111827; --mut: #64708a; --soft: #3b4a6b;
+  --ok: #1a9c67; --warn: #b7791f; --bad: #d64545; --acc: #2f6fe4; --vio: #7c4dff; --user: #e7edfb; --ink: #e6ecf8; --codefg: #1e3a8a; --pre: #0b1326;
+  color-scheme: light;
+}
+.dark {
+  --bg: #0b1020; --side: #0e1529; --card: #121a2f; --line: #223055; --fg: #e8ecf5; --mut: #8b97b8; --soft: #c9d6ff;
+  --ok: #36c38c; --warn: #f5b942; --bad: #ff6b6b; --acc: #6aa6ff; --vio: #b68cff; --user: #1a2545; --ink: #0b1326; --codefg: #c9d6ff; --pre: #0b1326;
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14.5px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; }
+* { box-sizing: border-box; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+
+/* markdown */
+.md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+.md p { margin: 6px 0; } .md ul, .md ol { padding-left: 22px; margin: 6px 0; } .md h1, .md h2, .md h3 { margin: 12px 0 6px; font-size: 1.05em; }
+.md pre { background: var(--pre); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; overflow: auto; font-size: 13px; margin: 8px 0; color: #adbac7; }
+.md pre code { background: transparent; padding: 0; }
+.md code { font: 13px var(--font-mono); }
+.md :not(pre) > code { background: var(--ink); color: var(--codefg); padding: 1px 6px; border-radius: 5px; }
+.md table { border-collapse: collapse; margin: 8px 0; font-size: 13.5px; } .md td, .md th { border: 1px solid var(--line); padding: 4px 8px; }
+.md a { color: var(--acc); } .md blockquote { margin: 6px 0; padding: 2px 12px; border-left: 3px solid var(--line); color: var(--mut); }
+
+@keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } 70% { box-shadow: 0 0 0 7px transparent; } }
+.pulse { animation: pulse-dot 1.8s ease-out infinite; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .25s ease-out both; }
+@keyframes shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+.shimmer { background: linear-gradient(90deg, var(--card) 25%, var(--line) 50%, var(--card) 75%); background-size: 800px 100%; animation: shimmer 1.4s linear infinite; }

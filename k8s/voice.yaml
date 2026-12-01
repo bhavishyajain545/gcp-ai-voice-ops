@@ -1,0 +1,82 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: voice
+  labels: {app.kubernetes.io/part-of: ai-platform, project: voice-ops}
+---
+# Workload Identity: Terraform grants roles/speech.client + serviceUsageConsumer to this KSA's principal directly.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: voice, namespace: voice}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: voice, namespace: voice}
+spec:
+  selector: {app: voice}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+# One replica: sign-in tokens and live WebSocket conversations are held in memory (a restart signs people out).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: voice, namespace: voice}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: voice}}
+  template:
+    metadata:
+      labels: {app: voice}
+    spec:
+      serviceAccountName: voice
+      securityContext: {runAsUser: 1000, runAsNonRoot: true}
+      containers:
+      - name: voice
+        image: ${REGISTRY}/voice-ops:${IMAGE_TAG}
+        env:
+        - {name: ISSUER, value: "https://auth.${DOMAIN}/realms/mcp"}
+        - {name: ISSUER_INTERNAL, value: "http://keycloak.mcp.svc.cluster.local:8080/realms/mcp"}
+        - {name: CLIENT_ID, value: voice}
+        - {name: PUBLIC_URL, value: "https://voice.${DOMAIN}"}
+        - {name: CONSOLE_URL, value: "https://console.${DOMAIN}"}
+        - {name: LLM_URL, value: "http://llm-gateway.llm.svc.cluster.local:4000/v1"}
+        - {name: MCP_URL, value: "http://agentgateway.mcp.svc.cluster.local:3000/mcp"}
+        - {name: VOICE_MODEL, value: gemini-3.5-flash-lite}
+        - {name: GCP_PROJECT, value: "${PROJECT_ID}"}
+        - {name: STT_LOCATION, value: global}
+        - {name: STT_MODEL, value: long}
+        - {name: TTS_VOICE, value: en-US-Chirp3-HD-Aoede}
+        - {name: SLO_TTFA_MS, value: "3000"}
+        envFrom: [{secretRef: {name: voice-secrets}}]
+        ports: [{containerPort: 8080}]
+        resources: {requests: {cpu: 250m, memory: 384Mi}, limits: {memory: 768Mi}}
+        readinessProbe: {httpGet: {path: /health, port: 8080}, periodSeconds: 10}
+        livenessProbe: {httpGet: {path: /health, port: 8080}, periodSeconds: 20, failureThreshold: 6}
+---
+# The synthetic caller keeps the SLO honest when nobody talks: one spoken question every 30 minutes, as voice-probe.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: voice-probe, namespace: voice}
+spec:
+  schedule: "*/30 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 240
+      template:
+        spec:
+          serviceAccountName: voice
+          restartPolicy: Never
+          securityContext: {runAsUser: 1000, runAsNonRoot: true}
+          containers:
+          - name: probe
+            image: ${REGISTRY}/voice-ops:${IMAGE_TAG}
+            command: ["python", "probe.py", "--question", "How many pods are running in demo apps?"]
+            env:
+            - {name: VOICE_WS, value: "ws://voice.voice.svc.cluster.local:8080/ws"}
+            - {name: TOKEN_URL, value: "http://keycloak.mcp.svc.cluster.local:8080/realms/mcp/protocol/openid-connect/token"}
+            - {name: PROBE_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: voice-secrets, key: PROBE_CLIENT_SECRET}}}
+            resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {memory: 384Mi}}
