@@ -336,13 +336,15 @@ async def ws_endpoint(ws: WebSocket, token: str = ""):
         try:
             claims = _verify_bearer(token)
         except Exception:
-            await ws.close(code=4401)
+            await ws.accept()  # accept, then close with an application code: clients see 4401, not a bare 403
+            await ws.close(code=4401, reason="invalid token")
             return
         tok, who, source = token, _who(claims), "probe"
     else:
         ok = await access_token(ws.session.get("sid"))
         if not ok:
-            await ws.close(code=4401)
+            await ws.accept()
+            await ws.close(code=4401, reason="sign in")
             return
         (tok, who), source = ok, "mic"
     await ws.accept()

@@ -14,8 +14,10 @@ check "voice: pod ready" "k -n voice rollout status deploy/voice --timeout=20s"
 check "voice: https://voice.$DOMAIN answers (signed out)" "curl -sf https://voice.$DOMAIN/api/session | grep -q '\"user\":null'"
 check "voice: /login goes to Keycloak (client voice)" "curl -s -o /dev/null -w '%{redirect_url}' https://voice.$DOMAIN/login | grep -q 'client_id=voice'"
 check "voice: the API needs a sign-in (401)" "[ \$(curl -s -o /dev/null -w '%{http_code}' https://voice.$DOMAIN/api/turns) = 401 ]"
-check "speech: Speech-to-Text reachable with Workload Identity" \
-  "inpod \"import speech; from google.cloud.speech_v2.types import cloud_speech as cs; speech.stt_client().get_recognizer(name='projects/bj-ai-platform/locations/global/recognizers/_')\" 2>&1 | grep -qv PermissionDenied"
+check "speech: Speech-to-Text recognizes with Workload Identity"   "inpod \"import speech
+from google.cloud.speech_v2.types import cloud_speech as cs
+rc = cs.RecognitionConfig(explicit_decoding_config=cs.ExplicitDecodingConfig(encoding=cs.ExplicitDecodingConfig.AudioEncoding.LINEAR16, sample_rate_hertz=16000, audio_channel_count=1), language_codes=['en-US'], model='long')
+speech.stt_client().recognize(recognizer='projects/bj-ai-platform/locations/global/recognizers/_', config=rc, content=bytes(16000))\""
 check "speech: Text-to-Speech streams audio with Workload Identity" \
   "inpod \"import asyncio, speech
 async def m():
