@@ -74,7 +74,7 @@ svg{width:100%;height:auto;display:block}
 <div id="log"></div></div>
 <div class="wm">bhavishyajain545 · gcp-ai-voice-ops</div>
 <script>
-const MEAS = window.MEASURED || ["speech: final transcript ~0.2 s after release (long + phrase hints; chirp_3 took ~1.5 s)","first audio p50 8.4 s → ~2 s: thinking off, preamble, Flash-Lite, hedged tail","barge-in: talking over the answer drops the queued audio and answers the new question","alice (mcp-admin): restart → APPROVAL REQUIRED; bob (mcp-user): no restart tool at all","SLO: 90% of turns hear the first word within 3 s (probe every 30 min, alert on p95)"];
+const MEAS = window.MEASURED || ["speech: final transcript 100 ms after release (long + phrase hints)", "first audio 2497 ms after release · 1 tool call as alice", "barge-in: answer stopped, the next question answered with first audio in 2790 ms", "alice (mcp-admin): restart → APPROVAL REQUIRED; bob (mcp-user): no restart tool at all", "SLO: 7/7 turns first audio ≤ 3000 ms · p50 1972 ms · p95 2787 ms"];
 MEAS.forEach((t,i)=>{const el=document.getElementById('m'+(i+1)); if(el) el.textContent=t;});
 const log=document.getElementById('log'); function say(c,t){const d=document.createElement('div'); d.className=c; d.textContent=t; log.appendChild(d); while(log.children.length>5) log.removeChild(log.firstChild);}
 const IDS=['ptt','spk','ui','v1','v2','v3','v4','v5','probe','stt','tts','mon','door','mcp','gate','kc'];

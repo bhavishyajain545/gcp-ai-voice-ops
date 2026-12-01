@@ -1,0 +1,111 @@
+1
+00:00:00,300 --> 00:00:02,641
+Project six of the series: voice ops.
+
+2
+00:00:02,641 --> 00:00:05,298
+An on-call engineer talks to the platform.
+
+3
+00:00:05,298 --> 00:00:20,293
+The browser streams the microphone over a web socket; Cloud Speech-to-Text transcribes while they speak; the assistant reads the cluster through the MCP gateway and thinks through the LLM door; and Text-to-Speech streams the answer back.
+
+4
+00:00:20,293 --> 00:00:24,912
+The point is identity: the voice service has no platform role of its own.
+
+5
+00:00:24,912 --> 00:00:32,947
+Every tool call carries the speaker's Keycloak token, so the gateway's rules and the approval gate apply to whoever is talking.
+
+6
+00:00:32,947 --> 00:00:38,388
+And it has an SLO: time to first audio, under three seconds for nine turns out of ten.
+
+7
+00:00:41,500 --> 00:00:44,188
+Alice, an admin, holds the button and asks.
+
+8
+00:00:44,188 --> 00:00:46,127
+Her words appear as she speaks.
+
+9
+00:00:46,127 --> 00:00:55,004
+When she lets go, the final transcript arrives in about two hundred milliseconds, the assistant lists the pods as Alice, and answers out loud.
+
+10
+00:00:55,004 --> 00:01:01,756
+Under the answer, the waterfall shows where the time went: speech, the model, the tool, and the first audio.
+
+11
+00:01:27,662 --> 00:01:31,115
+Answers are short on purpose, but people still interrupt.
+
+12
+00:01:31,115 --> 00:01:34,325
+Alice asks something long, and talks over the answer.
+
+13
+00:01:34,325 --> 00:01:40,808
+The browser drops the queued audio, the service cancels the turn, and the new question is answered instead.
+
+14
+00:01:40,808 --> 00:01:43,958
+Interrupted turns are kept, and left out of the SLO.
+
+15
+00:02:10,344 --> 00:02:11,215
+Now an action.
+
+16
+00:02:11,215 --> 00:02:13,145
+Alice asks to restart shop web.
+
+17
+00:02:13,145 --> 00:02:21,923
+Even an admin cannot restart by voice: the gateway's approval gate answers approval required, and the assistant says so, with the request id.
+
+18
+00:02:21,923 --> 00:02:24,912
+The request waits in the console like any other.
+
+19
+00:02:55,952 --> 00:02:56,769
+Bob signs in.
+
+20
+00:02:56,769 --> 00:02:59,786
+He is an MCP user, without the remediation role.
+
+21
+00:02:59,786 --> 00:03:01,232
+He asks the same thing.
+
+22
+00:03:01,232 --> 00:03:08,461
+The gateway never even lists the restart tool for his token, so the assistant tells him his role does not allow it.
+
+23
+00:03:08,461 --> 00:03:12,296
+Same service, same words, different person, different answer.
+
+24
+00:03:34,028 --> 00:03:43,435
+Nobody talks to an on-call assistant at three in the morning, so a synthetic caller does: a Kubernetes cron job speaks a recorded question every thirty minutes as its own service account.
+
+25
+00:03:43,435 --> 00:03:50,276
+Every turn also writes a log line that Cloud Monitoring turns into a latency distribution, with an alert on the ninety-fifth percentile.
+
+26
+00:03:51,484 --> 00:04:11,094
+In the repository: the speech pipeline, the agent that acts as the speaker, the React push-to-talk client with barge-in, the probe, the Terraform for the APIs, Workload Identity and the SLO alert, and the lessons, like trading a newer speech model for phrase hints to win back more than a second.
+
+27
+00:04:11,094 --> 00:04:13,943
+Next in the series: an LLMOps quality gate.
+
+28
+00:04:13,943 --> 00:04:15,268
+Thanks for watching.

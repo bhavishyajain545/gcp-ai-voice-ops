@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import re
 import os
 import subprocess
 import sys
@@ -268,7 +269,7 @@ async def main() -> None:
     # ---- 2 alice asks ----
     async def s2():
         await demo.capture(voice)
-        await asyncio.sleep(alen["ask"] * 0.35)
+        await asyncio.sleep(alen["ask"] + 0.4)
         t = await say(demo, voice, "pods")
         measured["stt"] = f"speech: final transcript {t.get('stt_ms')} ms after release (long + phrase hints)"
         measured["ttfa"] = f"first audio {t.get('ttfa_ms')} ms after release · {len(t.get('tools') or [])} tool call as alice"
@@ -278,7 +279,7 @@ async def main() -> None:
     # ---- 3 barge-in ----
     async def s3():
         await demo.capture(voice)
-        await asyncio.sleep(alen["barge"] * 0.3)
+        await asyncio.sleep(alen["barge"] + 0.4)
         t1 = await say(demo, voice, "long", wait_answer=False)
         for _ in range(60):  # wait until the answer is audible, then talk over it
             await asyncio.sleep(0.3)
@@ -313,11 +314,12 @@ async def main() -> None:
     # ---- 4 alice asks for a restart: approval required ----
     async def s4():
         await demo.capture(voice)
-        await asyncio.sleep(alen["approve"] * 0.25)
+        await asyncio.sleep(alen["approve"] + 0.4)
         t = await say(demo, voice, "restart_alice")
         await asyncio.sleep(8.5)
-        if CONSOLE:
-            await console.goto(f"{CONSOLE}/", wait_until="load")
+        m = re.search(r"/approvals/(A-[0-9a-f]+)", json.dumps(t)) or re.search(r"(A-[0-9a-f]{6})", t.get("answer") or "")
+        if m:
+            await console.goto(f"{CONSOLE}/approvals/{m.group(1)}", wait_until="load")
             await demo.capture(console)
             await asyncio.sleep(4.0)
         measured["identity"] = f"alice (mcp-admin): restart → APPROVAL REQUIRED; bob (mcp-user): no restart tool at all"
@@ -333,7 +335,7 @@ async def main() -> None:
 
     async def s5():
         await demo.capture(bob)
-        await asyncio.sleep(alen["bob"] * 0.3)
+        await asyncio.sleep(alen["bob"] + 0.4)
         t = await say(demo, bob, "restart_bob")
         print("  bob answer:", (t.get("answer") or "")[:200])
         await asyncio.sleep(9.0)
