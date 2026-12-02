@@ -88,7 +88,7 @@ async def ask(ws, text: str, barge_after_s: float | None = None) -> dict:
         elif ev["type"] == "error":
             out["error"] = ev["error"]
         elif ev["type"] == "saved":
-            out.update(turn_id=ev["id"], ttfa_ms=ev.get("ttfa_ms"), timings=ev.get("timings"), barged=ev.get("barged"))
+            out.update(release=ev.get("release"), turn_id=ev["id"], ttfa_ms=ev.get("ttfa_ms"), timings=ev.get("timings"), barged=ev.get("barged"))
             if out.get("barge_sent"):
                 await ws.send(json.dumps({"type": "stop"}))  # end the interrupting (silent) utterance
             return out
@@ -100,10 +100,12 @@ async def main() -> None:
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--barge", action="store_true")
     ap.add_argument("--question", action="append")
+    ap.add_argument("--release", choices=["stable", "canary"], help="force a release lane (the gate's canary analysis)")
     a = ap.parse_args()
     qs = a.question or QUESTIONS
     results = []
-    async with websockets.connect(f"{WS}?token={await token()}", max_size=2**24, open_timeout=30) as ws:
+    lane = f"&release={a.release}" if a.release else ""
+    async with websockets.connect(f"{WS}?token={await token()}{lane}", max_size=2**24, open_timeout=30) as ws:
         hello = json.loads(await ws.recv())
         if not a.json:
             print(f"connected as {hello['who']['name']} {hello['who']['roles']}")

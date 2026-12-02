@@ -8,3 +8,4 @@ pyjwt[crypto]>=2.9
 psycopg[binary]>=3.2
 google-cloud-speech==2.41.0
 google-cloud-texttospeech==2.38.0
+pyyaml>=6

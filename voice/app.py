@@ -28,6 +28,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import agent
 import db
+import releases
 import speech
 
 ISSUER = os.environ["ISSUER"]
@@ -153,6 +154,22 @@ async def turn_audio(request: Request, tid: int, which: str = "reply"):
     return Response(buf.getvalue(), media_type="audio/wav")
 
 
+@app.get("/api/releases")
+async def release_stats(request: Request, since_id: int = 0):
+    """Per-release health for the gate's canary analysis. People with a session, or the gate (realm role llmops-gate)."""
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        try:
+            roles = _verify_bearer(auth[7:]).get("realm_access", {}).get("roles", [])
+        except Exception:
+            raise HTTPException(401, "bad token")
+        if "llmops-gate" not in roles:
+            raise HTTPException(403, "llmops-gate only")
+    else:
+        _require(request)
+    return {"current": releases.current(), "since_id": since_id, "max_id": await db.max_id(), "releases": await db.release_stats(since_id)}
+
+
 @app.get("/api/slo")
 async def slo(request: Request):
     _require(request)
@@ -166,7 +183,7 @@ async def slo(request: Request):
 
 # ---------------------------------------------------------------- the conversation
 class Conversation:
-    def __init__(self, ws: WebSocket, token: str, who: dict, source: str):
+    def __init__(self, ws: WebSocket, token: str, who: dict, source: str, force_release: str | None = None):
         self.ws, self.token, self.who, self.source = ws, token, who, source
         self.history: list[dict] = []
         self.tr: speech.Transcriber | None = None
@@ -174,6 +191,7 @@ class Conversation:
         self.t_start = 0.0
         self.lock = asyncio.Lock()
         self.tool_cache: dict = {}
+        self.force_release = force_release
 
     async def send(self, ev: dict) -> None:
         try:
@@ -245,7 +263,10 @@ class Conversation:
             # The speaker plays segments in order as they become ready: the preamble ("Checking the pods.") the moment
             # the model picks a tool, then the answer. Each segment is its own TTS stream (an idle stream would time out).
             segments: asyncio.Queue = asyncio.Queue()
-            ag = agent.Turn(self.token, self.who, on_event, tool_cache=self.tool_cache)
+            lane, rel = releases.pick(self.force_release)
+            rec["release"], rec["lane"] = rel["id"], lane
+            await self.send({"type": "release", "id": rel["id"], "lane": lane})
+            ag = agent.Turn(self.token, self.who, on_event, tool_cache=self.tool_cache, release=rel)
 
             async def speaker() -> None:
                 await self.send({"type": "audio_start", "rate": speech.TTS_RATE})
@@ -321,17 +342,17 @@ class Conversation:
             rec["total_ms"] = round((time.perf_counter() - t_release) * 1000)
             rec["reply_pcm"] = bytes(reply)
             print(json.dumps({"event": "voice_turn", "who": rec["who"], "source": rec["source"], "ttfa_ms": rec.get("ttfa_ms"),
-                              "answer_audio_ms": rec.get("answer_audio_ms"), "stt_ms": rec.get("stt_ms"), "think_ms": rec.get("think_ms"), "tts_first_ms": rec.get("tts_first_ms"),
+                              "answer_audio_ms": rec.get("answer_audio_ms"), "release": rec.get("release"), "lane": rec.get("lane"), "stt_ms": rec.get("stt_ms"), "think_ms": rec.get("think_ms"), "tts_first_ms": rec.get("tts_first_ms"),
                               "tools": len(rec["tools"]), "barged": barged, "error": rec.get("error")}), flush=True)
             try:
                 tid = await asyncio.shield(db.save(rec))
-                await self.send({"type": "saved", "id": tid, "ttfa_ms": rec.get("ttfa_ms"), "timings": rec["timings"], "barged": barged})
+                await self.send({"type": "saved", "id": tid, "release": rec.get("release"), "ttfa_ms": rec.get("ttfa_ms"), "timings": rec["timings"], "barged": barged})
             except Exception as exc:
                 print("save failed", exc, flush=True)
 
 
 @app.websocket("/ws")
-async def ws_endpoint(ws: WebSocket, token: str = ""):
+async def ws_endpoint(ws: WebSocket, token: str = "", release: str = ""):
     if token:
         try:
             claims = _verify_bearer(token)
@@ -348,7 +369,7 @@ async def ws_endpoint(ws: WebSocket, token: str = ""):
             return
         (tok, who), source = ok, "mic"
     await ws.accept()
-    conv = Conversation(ws, tok, who, source)
+    conv = Conversation(ws, tok, who, source, force_release=release if source == "probe" and release in ("stable", "canary") else None)
     await conv.send({"type": "hello", "who": who})
     try:
         while True:

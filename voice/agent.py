@@ -35,7 +35,7 @@ TOOLS = [t for t in os.environ.get("VOICE_TOOLS", "ops-k8s_list_pods,ops-k8s_lis
                                                   "ops-k8s_rollout_history,ops-k8s_restart_deployment,ops-k8s_rollback_deployment,"
                                                   "ops-cloud_recent_error_logs,ops-db_query_readonly,hub_open_support_tickets").split(",") if t]
 
-SYSTEM = """You are the platform's voice assistant for on-call engineers. You are speaking, not writing:
+DEFAULT_SYSTEM = """You are the platform's voice assistant for on-call engineers. You are speaking, not writing:
 - answer in one to three short sentences, plain words, no markdown, no lists, no code, no URLs read out loud;
 - say numbers as words a person would say ("three pods", "two minutes ago");
 - use the tools to answer from facts; call exactly ONE tool per step and wait for its result; at most four tool calls;
@@ -48,10 +48,15 @@ SYSTEM = """You are the platform's voice assistant for on-call engineers. You ar
 - never invent cluster state. If you don't know, say what you would check.
 The person speaking is {name} with roles {roles}. Namespaces of interest: demo-apps (the shop), refunds, incident, n8n."""
 
+# The built-in release (what v1 in the LLMOps gate repo describes). A mounted release (releases.py) overrides it.
+DEFAULT_RELEASE = {"id": "builtin", "model": MODEL, "reasoning": REASONING, "temperature": 0.2, "max_rounds": MAX_ROUNDS,
+                   "hedge_after_s": HEDGE_AFTER_S, "system_prompt": DEFAULT_SYSTEM, "tool_phrases": TOOL_PHRASES}
+
 
 class Turn:
     def __init__(self, access_token: str, who: dict, on_event: Callable[[dict], Awaitable[None]],
-                 tool_cache: dict | None = None, on_preamble: Callable[[str], Awaitable[None]] | None = None):
+                 tool_cache: dict | None = None, on_preamble: Callable[[str], Awaitable[None]] | None = None,
+                 release: dict | None = None):
         self.tok = access_token
         self.who = who
         self.emit = on_event
@@ -61,6 +66,7 @@ class Turn:
         self.timings: list[dict] = []
         self.usage = {"model_calls": 0, "tool_calls": 0, "tokens": 0}
         self.hedged: str | None = None
+        self.rel = {**DEFAULT_RELEASE, **(release or {})}
         self.cache = tool_cache if tool_cache is not None else {}
         self.preamble = on_preamble
 
@@ -119,16 +125,17 @@ class Turn:
         return out
 
     async def chat(self, messages: list[dict], tools: list[dict]) -> dict:
-        body: dict[str, Any] = {"model": MODEL, "messages": messages, "temperature": 0.2}
-        if REASONING:
-            body["reasoning_effort"] = REASONING
+        body: dict[str, Any] = {"model": self.rel["model"], "messages": messages, "temperature": float(self.rel["temperature"])}
+        if self.rel.get("reasoning"):
+            body["reasoning_effort"] = self.rel["reasoning"]
         if tools:
             body["tools"], body["tool_choice"] = tools, "auto"
         async def once() -> httpx.Response:
             return await self.http.post(f"{LLM_URL}/chat/completions", json=body, headers={"authorization": f"Bearer {self.tok}"})
 
         first = asyncio.create_task(once())
-        done, _ = await asyncio.wait({first}, timeout=HEDGE_AFTER_S if HEDGE_AFTER_S > 0 else None)
+        hedge = float(self.rel.get("hedge_after_s") or 0)
+        done, _ = await asyncio.wait({first}, timeout=hedge if hedge > 0 else None)
         self.hedged = None
         if done:
             r = first.result()
@@ -159,22 +166,22 @@ class Turn:
         spoke_preamble = False
         await self.emit({"type": "tools", "names": [t["function"]["name"] for t in tools]})
         names = ", ".join(t["function"]["name"] for t in tools) or "none"
-        msgs = [{"role": "system", "content": SYSTEM.format(name=self.who.get("name", "?"), roles=", ".join(self.who.get("roles", [])) or "none", tools=names)}]
+        msgs = [{"role": "system", "content": self.rel["system_prompt"].format(name=self.who.get("name", "?"), roles=", ".join(self.who.get("roles", [])) or "none", tools=names)}]
         msgs += history[-6:]
         msgs.append({"role": "user", "content": text})
-        for _ in range(MAX_ROUNDS):
+        for _ in range(int(self.rel["max_rounds"])):
             t1 = time.perf_counter()
             d = await self.chat(msgs, tools)
             m = (d.get("choices") or [{}])[0].get("message") or {}
             calls = (m.get("tool_calls") or [])[:1]  # Gemini signs only the first parallel call; one per step
             self.timings.append({"stage": "llm", "ms": round((time.perf_counter() - t1) * 1000),
-                                 "detail": d.get("model", MODEL) + (" → tool" if calls else " → answer") + (f" ({self.hedged})" if self.hedged else "")})
+                                 "detail": d.get("model", self.rel["model"]) + (" → tool" if calls else " → answer") + (f" ({self.hedged})" if self.hedged else "")})
             if not calls:
                 return speakable(m.get("content") or "")
             if not spoke_preamble and self.preamble:  # say what we are checking while the tool runs
                 spoke_preamble = True
                 name = (calls[0].get("function") or {}).get("name", "")
-                pre = TOOL_PHRASES.get(name, "One moment.")  # fixed, honest phrase for the action actually chosen
+                pre = (self.rel.get("tool_phrases") or TOOL_PHRASES).get(name, "One moment.")  # fixed, honest phrase for the action actually chosen
                 await self.preamble(pre)
             msgs.append({"role": "assistant", "content": m.get("content"), "tool_calls": calls})
             for c in calls:

@@ -20,9 +20,11 @@ CREATE TABLE IF NOT EXISTS turns (
 CREATE INDEX IF NOT EXISTS turns_at ON turns (at DESC);
 ALTER TABLE turns ADD COLUMN IF NOT EXISTS preamble text;
 ALTER TABLE turns ADD COLUMN IF NOT EXISTS answer_audio_ms int;
+ALTER TABLE turns ADD COLUMN IF NOT EXISTS release text;
+ALTER TABLE turns ADD COLUMN IF NOT EXISTS lane text;
 """
 
-LIST_COLS = "id, at, who, roles, source, transcript, preamble, answer, answer_audio_ms, error, barged, audio_ms, stt_ms, think_ms, tts_first_ms, ttfa_ms, total_ms, timings, tools, usage"
+LIST_COLS = "id, at, who, roles, source, release, lane, transcript, preamble, answer, answer_audio_ms, error, barged, audio_ms, stt_ms, think_ms, tts_first_ms, ttfa_ms, total_ms, timings, tools, usage"
 
 
 async def init() -> None:
@@ -60,3 +62,23 @@ async def slo(window: int, target_ms: int) -> dict:
                  percentile_cont(0.5) WITHIN GROUP (ORDER BY ttfa_ms) FILTER (WHERE error IS NULL) AS p50,
                  percentile_cont(0.95) WITHIN GROUP (ORDER BY ttfa_ms) FILTER (WHERE error IS NULL) AS p95
           FROM w""", (window, target_ms))).fetchone()
+
+
+async def release_stats(since_id: int = 0) -> list[dict]:
+    """Health per release since a turn id: the canary analysis compares these."""
+    async with await psycopg.AsyncConnection.connect(DSN, row_factory=dict_row) as c:
+        return await (await c.execute("""
+          SELECT release, lane, count(*) AS turns, count(*) FILTER (WHERE error IS NOT NULL) AS errors,
+                 percentile_cont(0.5) WITHIN GROUP (ORDER BY ttfa_ms) FILTER (WHERE error IS NULL) AS ttfa_p50,
+                 percentile_cont(0.95) WITHIN GROUP (ORDER BY ttfa_ms) FILTER (WHERE error IS NULL) AS ttfa_p95,
+                 percentile_cont(0.5) WITHIN GROUP (ORDER BY answer_audio_ms) FILTER (WHERE error IS NULL) AS answer_p50,
+                 avg((usage->>'tokens')::int) AS tokens_avg,
+                 avg(length(answer) - length(replace(answer, ' ', '')) + 1) FILTER (WHERE error IS NULL) AS words_avg
+          FROM turns WHERE id > %s AND NOT barged AND coalesce(transcript, '') <> '' AND release IS NOT NULL
+          GROUP BY release, lane ORDER BY release""", (since_id,))).fetchall()
+
+
+async def max_id() -> int:
+    async with await psycopg.AsyncConnection.connect(DSN) as c:
+        row = await (await c.execute("SELECT coalesce(max(id), 0) FROM turns")).fetchone()
+        return int(row[0])
