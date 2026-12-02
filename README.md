@@ -1,5 +1,7 @@
 # Voice ops: talk to the platform
 
+> **Live environment: offline.** The cluster behind this project has been cleaned up; the narrated demo and the docs show it running, and [REBUILD.md](REBUILD.md) recreates it on your own domain.
+
 Project 6 of the AI-platform series on one shared GKE Autopilot cluster. An on-call engineer **holds a button and
 asks**. Cloud Speech-to-Text transcribes while they speak. The assistant reads the cluster through the platform's MCP
 gateway and thinks through the LLM door, and Text-to-Speech answers out loud.
@@ -12,7 +14,7 @@ token, so whatever the speaker's role cannot do, the voice cannot do either:
 
 Voice is a latency product, so it runs on an SLO: **time to first audio**.
 
-- Voice: https://voice.jainosoft.com (Keycloak sign-in; push-to-talk or the space bar)
+- Voice: `voice.<your-domain>` (Keycloak sign-in; push-to-talk or the space bar)
 - Docs: https://bhavishyajain545.github.io/gcp-ai-voice-ops/
 
 ```
