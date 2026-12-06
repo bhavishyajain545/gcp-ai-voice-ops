@@ -167,7 +167,8 @@ async def release_stats(request: Request, since_id: int = 0):
             raise HTTPException(403, "llmops-gate only")
     else:
         _require(request)
-    return {"current": releases.current(), "since_id": since_id, "max_id": await db.max_id(), "releases": await db.release_stats(since_id)}
+    return {"current": releases.current(), "since_id": since_id, "max_id": await db.max_id(), "releases": await db.release_stats(since_id, SLO_TARGET_MS),
+            "slo": {"target_ms": SLO_TARGET_MS, "goal": SLO_GOAL}}
 
 
 @app.get("/api/slo")
